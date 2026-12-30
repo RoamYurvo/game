@@ -45,13 +45,7 @@
   .actions button:disabled{opacity:.45;cursor:not-allowed}
   #log{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:220px;overflow-y:auto;font-size:14px}
   #log p{margin:0 0 4px}
-  #log .neg{color:var(--bad)} #log .pos{color:var(--ok)}  #report{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
-  #report h3{margin:0 0 6px;font-size:15px}
-  #report .rows{display:flex;flex-direction:column;gap:3px;font-size:14px}
-  #report .row{display:flex;justify-content:space-between;gap:10px}
-  #report .row .amt{font-variant-numeric:tabular-nums;white-space:nowrap}
-  #report .pos{color:var(--ok)} #report .neg{color:var(--bad)}
-  #report .tot{border-top:1px solid var(--line);margin-top:6px;padding-top:6px;font-weight:bold}
+  #log .neg{color:var(--bad)} #log .pos{color:var(--ok)}
   .overlay{position:fixed;inset:0;background:rgba(10,12,16,.85);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
   .overlay .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;max-width:420px;text-align:center}
   .overlay h2{margin-top:0}
@@ -105,7 +99,7 @@
     <button id="btn-reset">Начать заново</button>
   </div>
 
-  <div id="report" hidden></div>\n  <div id="log" aria-live="polite"></div>
+  <div id="log" aria-live="polite"></div>
 </div>
 
 <div class="overlay hidden" id="overlay"><div class="card">
@@ -124,18 +118,24 @@ const B = {
   shop:  {name:'Магазин',        cost:200, upkeep:8,  ic:'ic-shop',  desc:'продаёт до 4 деталей в день, 1 кВт'},
   store: {name:'Склад',          cost:100, upkeep:4,  ic:'ic-store', desc:'+40 к вместимости хранилищ'}
 };
-const KEY='gorod-zavod-v3', GOAL=10000, DEBT=-300;
+const KEY='gorod-zavod', LEGACY_KEYS=['gorod-zavod-v2','gorod-zavod-v1'], GOAL=10000, DEBT=-300;
 
 function fresh(){return {money:900,ore:0,metal:0,parts:0,day:1,price:100,oldPrice:100,
-  cells:new Array(36).fill(null),workUsed:false,over:false,won:false,ledger:[],dayStart:900};}
+  cells:new Array(36).fill(null),workUsed:false,over:false,won:false};}
 let state=fresh(), sel=-1, resetArm=false;
 
 function loadSave(){
-  try{const s=localStorage.getItem(KEY);if(s){const p=JSON.parse(s);
-    if(p&&Array.isArray(p.cells)&&p.cells.length===36&&typeof p.money==='number'){
-      p.ledger=Array.isArray(p.ledger)?p.ledger:[];
-      if(typeof p.dayStart!=='number')p.dayStart=p.money;
-      return p;}}}catch(e){}
+  const ok=p=>p&&Array.isArray(p.cells)&&p.cells.length===36&&typeof p.money==='number';
+  try{const s=localStorage.getItem(KEY);
+    if(s){const p=JSON.parse(s);if(ok(p))return Object.assign(fresh(),p);}}catch(e){}
+  // миграция со старых ключей: переносим партию на постоянный ключ
+  for(const k of LEGACY_KEYS){
+    try{const s=localStorage.getItem(k);
+      if(s){const p=JSON.parse(s);
+        if(ok(p)){const merged=Object.assign(fresh(),p);
+          try{localStorage.setItem(KEY,JSON.stringify(merged));localStorage.removeItem(k);}catch(e){}
+          return merged;}}}catch(e){}
+  }
   return null;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
@@ -148,26 +148,6 @@ function addLog(text,cls){
   const log=document.getElementById('log');
   const p=document.createElement('p');if(cls)p.className=cls;p.textContent='День '+state.day+': '+text;
   log.prepend(p);while(log.children.length>8)log.lastChild.remove();
-}
-
-function pushLed(label,amt){state.ledger.push({t:label,a:amt});}
-function earn(label,amt){state.money+=amt;if(amt)pushLed(label,amt);}
-function spend(label,amt){if(amt){state.money-=amt;pushLed(label,-amt);}}
-function renderReport(was){
-  const rep=document.getElementById('report');
-  if(!state.ledger.length){rep.hidden=true;return;}
-  let rows='';
-  for(const e of state.ledger){
-    const cls=e.a>0?'pos':e.a<0?'neg':'';
-    rows+='<div class="row"><span>'+e.t+'</span><span class="amt '+cls+'">'+
-      (e.a>0?'+':e.a<0?'\u2212':'')+Math.abs(e.a)+' \u20BD</span></div>';
-  }
-  const diff=state.money-was;
-  const cls=diff>0?'pos':diff<0?'neg':'';
-  rows+='<div class="row tot"><span>Итог дня '+state.day+': было '+was+' \u2192 стало '+state.money+' \u20BD</span>'+
-    '<span class="amt '+cls+'">'+(diff>0?'+':diff<0?'\u2212':'')+Math.abs(diff)+' \u20BD</span></div>';
-  rep.innerHTML='<h3>Отчёт за день '+state.day+'</h3><div class="rows">'+rows+'</div>';
-  rep.hidden=false;
 }
 
 function render(){
@@ -217,7 +197,7 @@ function renderPanel(){
     const btn=document.createElement('button');btn.className='bbtn';
     btn.innerHTML='<svg><use href="#'+b.ic+'"/></svg><span>Снести<small>вернут '+Math.floor(b.cost/2)+' ₽</small></span>';
     btn.disabled=state.over;
-    btn.onclick=()=>{state.cells[sel]=null;earn('Снос: '+b.name+', возврат 50%',Math.floor(b.cost/2));
+    btn.onclick=()=>{state.cells[sel]=null;state.money+=Math.floor(b.cost/2);
       addLog('Здание снесено, возвращено '+Math.floor(b.cost/2)+' ₽');save();render();};
     p.appendChild(btn);
     return;
@@ -231,7 +211,7 @@ function renderPanel(){
   p.innerHTML=html;
   for(const k in B){const b=B[k];
     document.getElementById('build-'+k).onclick=()=>{
-      spend('Постройка: '+b.name,b.cost);state.cells[sel]=k;
+      state.money-=b.cost;state.cells[sel]=k;
       addLog('Построено: '+b.name+' ('+b.cost+' ₽)');
       save();render();};
   }
@@ -246,7 +226,6 @@ document.getElementById('grid').addEventListener('click',e=>{
 function newDay(){
   if(state.over)return;
   state.oldPrice=state.price;
-  const was=state.dayStart;
   const log=[];
   // добыча
   let add=3*cnt('mine'),lost=0;
@@ -275,13 +254,13 @@ function newDay(){
     if(kW>0&&s>0){state.parts-=s;kW--;sold+=s;}
   }
   if(cnt('shop'))log.push('Магазины: продано '+sold+' деталей за '+(sold*state.price)+' ₽');
-  if(sold)earn('Магазины: '+sold+' дет. \u00D7 '+state.price+' \u20BD',sold*state.price);
+  state.money+=sold*state.price;
   // случайное событие
   if(Math.random()<0.3){
     const ev=Math.floor(Math.random()*4);
     if(ev===0){state.price=Math.min(160,state.price+20);log.push('Событие: спрос подскочил, цена детали выросла');}
     if(ev===1){state.price=Math.max(60,state.price-20);log.push('Событие: рынок просел, цена детали упала');}
-    if(ev===2){spend('Событие: внеплановый ремонт',50);log.push('Событие: внеплановый ремонт, −50 ₽');}
+    if(ev===2){state.money-=50;log.push('Событие: внеплановый ремонт, −50 ₽');}
     if(ev===3){const got=Math.min(15,cap()-state.ore);state.ore+=got;
       if(got>0)log.push('Событие: найдена жила руды, +'+got+' руды');}
   }
@@ -291,10 +270,8 @@ function newDay(){
   if(state.price!==state.oldPrice)log.push('Цена детали: '+state.price+' ₽');
   // обслуживание
   let upkeep=0;state.cells.forEach(t=>{if(t)upkeep+=B[t].upkeep;});
-  if(upkeep){spend('Обслуживание зданий',upkeep);log.push('Обслуживание: −'+upkeep+' ₽');}
-  renderReport(was);
-  state.ledger=[];
-  state.dayStart=state.money;
+  state.money-=upkeep;
+  if(upkeep)log.push('Обслуживание: −'+upkeep+' ₽');
   // новый день
   state.day++;state.workUsed=false;sel=-1;
   save();render();
@@ -315,17 +292,17 @@ document.getElementById('ov-btn').onclick=()=>document.getElementById('overlay')
 document.getElementById('btn-day').onclick=newDay;
 document.getElementById('btn-work').onclick=()=>{
   if(state.workUsed||state.over)return;
-  earn('Подработка на стройке',30);state.workUsed=true;
+  state.money+=30;state.workUsed=true;
   addLog('Подработка на стройке: +30 ₽');save();render();
 };
 document.getElementById('btn-sell-ore').onclick=()=>{
   if(state.ore<1)return;
-  const got=state.ore*4;earn('Экстренная продажа руды: '+state.ore+' шт. \u00D7 4 \u20BD',got);
+  const got=state.ore*4;state.money+=got;addLog('Экстренная продажа руды: +'+got+' ₽');
   state.ore=0;save();render();
 };
 document.getElementById('btn-sell-metal').onclick=()=>{
   if(state.metal<1)return;
-  const got=state.metal*12;earn('Продажа металла: '+state.metal+' шт. \u00D7 12 \u20BD',got);
+  const got=state.metal*12;state.money+=got;addLog('Продажа металла: +'+got+' ₽');
   state.metal=0;save();render();
 };
 document.getElementById('btn-reset').onclick=()=>{
@@ -337,9 +314,8 @@ function hardReset(){
   state=fresh();sel=-1;resetArm=false;
   document.getElementById('btn-reset').textContent='Начать заново';
   document.getElementById('log').innerHTML='';
-  const rep=document.getElementById('report');rep.hidden=true;rep.innerHTML='';
   document.getElementById('overlay').classList.add('hidden');
-  try{localStorage.removeItem(KEY);}catch(e){}
+  try{[KEY].concat(LEGACY_KEYS).forEach(k=>localStorage.removeItem(k));}catch(e){}
   save();render();
 }
 
