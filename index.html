@@ -7,7 +7,7 @@
 <style>
   :root{
     --bg:#14161c; --panel:#1e222b; --panel2:#262b36; --line:#333a48;
-    --text:#e8e6e0; --muted:#9aa0ab; --accent:#e8722a; --ok:#58c470; --bad:#e05252;
+    --text:#e8e6e0; --muted:#9aa0ab; --accent:#e8722a; --ok:#58c470; --bad:#e05252; --warn:#d9a53a;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font-family:"PT Sans",Arial,sans-serif;font-size:16px;line-height:1.45}
@@ -19,16 +19,20 @@
   .res svg{width:18px;height:18px;color:var(--accent);flex:none}
   .res b{font-variant-numeric:tabular-nums}
   .res .cap{color:var(--muted);font-size:12px}
-  .market{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:15px}
+  .market,.energy{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:15px}
+  .energy{margin-bottom:10px}
+  .energy.ebad{border-color:var(--bad)}
+  .energy.ebad .ebadge{color:var(--bad);font-weight:bold}
+  .energy.eok .ebadge{color:var(--ok)}
   .market .price{font-size:18px;font-weight:bold}
   .market .up{color:var(--ok)} .market .down{color:var(--bad)}
+  .prio{color:var(--muted);font-size:12px;margin:-6px 0 10px}
   .cols{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
   #grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;flex:1 1 380px;max-width:560px}
   .cell{aspect-ratio:1/1;background:var(--panel);border:1px solid var(--line);border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative;transition:border-color .15s, background .15s;padding:0}
   .cell:hover{background:var(--panel2)}
   .cell.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
   .cell svg{width:62%;height:62%;color:var(--text)}
-  .cell.bad svg{color:var(--bad)}
   .panel{flex:1 1 260px;min-width:250px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
   .panel h3{margin:0 0 8px;font-size:16px}
   .blist{display:flex;flex-direction:column;gap:6px}
@@ -43,6 +47,14 @@
   .actions button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:bold}
   .actions button:not(:disabled):hover{filter:brightness(1.12)}
   .actions button:disabled{opacity:.45;cursor:not-allowed}
+  .report{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+  .report h3{margin:0 0 6px;font-size:15px}
+  .report table{width:100%;border-collapse:collapse}
+  .report td{padding:3px 0;vertical-align:top}
+  .report td.a{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:12px}
+  .report .pos{color:var(--ok)} .report .neg{color:var(--bad)} .report .warn{color:var(--warn)}
+  .report .sum{border-top:1px solid var(--line);margin:6px 0 0;padding-top:6px;font-weight:bold}
+  .report .sum .pos{color:var(--ok)} .report .sum .neg{color:var(--bad)}
   #log{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:220px;overflow-y:auto;font-size:14px}
   #log p{margin:0 0 4px}
   #log .neg{color:var(--bad)} #log .pos{color:var(--ok)}
@@ -51,6 +63,7 @@
   .overlay h2{margin-top:0}
   .overlay.hidden{display:none}
   .hint{color:var(--muted);font-size:13px;margin:8px 0 0}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:#3a2b1c;border:1px solid var(--warn);color:var(--text);padding:10px 14px;border-radius:8px;z-index:20;font-size:14px;max-width:90%;box-shadow:0 4px 18px rgba(0,0,0,.5)}
   button:focus-visible,.cell:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
   @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
@@ -77,9 +90,13 @@
     <div class="res"><svg><use href="#ic-ore"/></svg>Руда: <b id="r-ore">0</b><span class="cap" id="cap-ore"></span></div>
     <div class="res"><svg><use href="#ic-metal"/></svg>Металл: <b id="r-metal">0</b><span class="cap" id="cap-metal"></span></div>
     <div class="res"><svg><use href="#ic-work"/></svg>Детали: <b id="r-parts">0</b><span class="cap" id="cap-parts"></span></div>
-    <div class="res"><svg><use href="#ic-power"/></svg>Энергия: <b id="r-power">0</b> кВт</div>
     <div class="res">День <b id="r-day">1</b></div>
   </div>
+
+  <div class="energy" id="ebar">
+    <span class="ebadge">⚡ Энергия: производство <b id="r-prod">2</b> кВт · потребление <b id="r-cons">0</b> кВт<span id="r-def"></span></span>
+  </div>
+  <p class="prio">При нехватке энергии здания отключаются в порядке: Плавильня → Цех → Магазин.</p>
 
   <div class="market">
     <span>Цена детали на рынке:</span><span class="price" id="r-price">100</span>&nbsp;₽
@@ -99,6 +116,7 @@
     <button id="btn-reset">Начать заново</button>
   </div>
 
+  <div class="report" id="report" style="display:none"></div>
   <div id="log" aria-live="polite"></div>
 </div>
 
@@ -111,30 +129,32 @@
 <script>
 'use strict';
 const B = {
-  mine:  {name:'Шахта',          cost:80,  upkeep:5,  ic:'ic-mine',  desc:'+3 руды в день'},
+  mine:  {name:'Шахта',          cost:80,  upkeep:5,  ic:'ic-mine',  desc:'+3 руды в день, энергии не ест'},
   power: {name:'Электростанция', cost:120, upkeep:6,  ic:'ic-power', desc:'+4 кВт энергии'},
   smelt: {name:'Плавильня',      cost:160, upkeep:8,  ic:'ic-smelt', desc:'3 руды + 1 кВт → 2 металла'},
   work:  {name:'Цех деталей',    cost:240, upkeep:10, ic:'ic-work',  desc:'1 металл + 1 кВт → 2 детали'},
   shop:  {name:'Магазин',        cost:200, upkeep:8,  ic:'ic-shop',  desc:'продаёт до 4 деталей в день, 1 кВт'},
   store: {name:'Склад',          cost:100, upkeep:4,  ic:'ic-store', desc:'+40 к вместимости хранилищ'}
 };
-const KEY='gorod-zavod', LEGACY_KEYS=['gorod-zavod-v2','gorod-zavod-v1'], GOAL=10000, DEBT=-300;
+const KEY='gorod-zavod', LEGACY=['gorod-zavod-v2','gorod-zavod-v1'], GOAL=10000, DEBT=-300;
 
 function fresh(){return {money:900,ore:0,metal:0,parts:0,day:1,price:100,oldPrice:100,
-  cells:new Array(36).fill(null),workUsed:false,over:false,won:false};}
+  cells:new Array(36).fill(null),workUsed:false,over:false,won:false,
+  dayMoney0:900,ledger:[],report:null};}
 let state=fresh(), sel=-1, resetArm=false;
 
+function normalize(p){const f=fresh();for(const k in f){if(p[k]===undefined)p[k]=f[k];}return p;}
 function loadSave(){
-  const ok=p=>p&&Array.isArray(p.cells)&&p.cells.length===36&&typeof p.money==='number';
-  try{const s=localStorage.getItem(KEY);
-    if(s){const p=JSON.parse(s);if(ok(p))return Object.assign(fresh(),p);}}catch(e){}
-  // миграция со старых ключей: переносим партию на постоянный ключ
-  for(const k of LEGACY_KEYS){
-    try{const s=localStorage.getItem(k);
+  const keys=[KEY].concat(LEGACY);
+  for(const k of keys){
+    try{
+      const s=localStorage.getItem(k);
       if(s){const p=JSON.parse(s);
-        if(ok(p)){const merged=Object.assign(fresh(),p);
-          try{localStorage.setItem(KEY,JSON.stringify(merged));localStorage.removeItem(k);}catch(e){}
-          return merged;}}}catch(e){}
+        if(p&&Array.isArray(p.cells)&&p.cells.length===36&&typeof p.money==='number'){
+          if(k!==KEY){try{localStorage.removeItem(k);}catch(e){}}
+          return normalize(p);
+        }}
+    }catch(e){}
   }
   return null;
 }
@@ -143,6 +163,10 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 const cnt=t=>state.cells.filter(x=>x===t).length;
 const cap=()=>60+40*cnt('store');
 const clampPrice=()=>{state.price=Math.max(60,Math.min(160,state.price));};
+const prodKW=()=>2+4*cnt('power');
+const consKW=()=>cnt('smelt')+cnt('work')+cnt('shop');
+
+function led(t,a,cls){state.ledger.push({t:t,a:(a===undefined?null:a),cls:cls||null});}
 
 function addLog(text,cls){
   const log=document.getElementById('log');
@@ -150,16 +174,32 @@ function addLog(text,cls){
   log.prepend(p);while(log.children.length>8)log.lastChild.remove();
 }
 
+let toastEl=null;
+function toast(msg){
+  if(toastEl)toastEl.remove();
+  toastEl=document.createElement('div');toastEl.className='toast';toastEl.textContent=msg;
+  document.body.appendChild(toastEl);
+  setTimeout(()=>{if(toastEl){toastEl.remove();toastEl=null;}},4500);
+}
+
 function render(){
   document.getElementById('r-money').textContent=state.money;
   document.getElementById('r-ore').textContent=state.ore;
   document.getElementById('r-metal').textContent=state.metal;
   document.getElementById('r-parts').textContent=state.parts;
-  document.getElementById('r-power').textContent=(2+4*cnt('power'));
   document.getElementById('r-day').textContent=state.day;
   document.getElementById('cap-ore').textContent='/'+cap();
   document.getElementById('cap-metal').textContent='/'+cap();
   document.getElementById('cap-parts').textContent='/'+cap();
+
+  const prod=prodKW(), cons=consKW(), def=cons-prod;
+  const ebar=document.getElementById('ebar');
+  document.getElementById('r-prod').textContent=prod;
+  document.getElementById('r-cons').textContent=cons;
+  const rd=document.getElementById('r-def');
+  if(def>0){rd.textContent=' · ДЕФИЦИТ '+def+' кВт';ebar.classList.add('ebad');ebar.classList.remove('eok');}
+  else{rd.textContent='';ebar.classList.remove('ebad');ebar.classList.add('eok');}
+
   const pr=document.getElementById('r-price');pr.textContent=state.price;
   const tr=document.getElementById('r-trend');
   const d=state.price-state.oldPrice;
@@ -178,13 +218,28 @@ function render(){
     } else c.setAttribute('aria-label','Пустая клетка');
   });
 
-  const btnWork=document.getElementById('btn-work');
-  btnWork.disabled=state.workUsed||state.over;
+  document.getElementById('btn-work').disabled=state.workUsed||state.over;
   document.getElementById('btn-day').disabled=state.over;
   document.getElementById('btn-sell-ore').disabled=state.ore<1||state.over;
   document.getElementById('btn-sell-metal').disabled=state.metal<1||state.over;
 
+  renderReport();
   renderPanel();
+}
+
+function renderReport(){
+  const box=document.getElementById('report');
+  const rp=state.report;
+  if(!rp||!rp.rows||!rp.rows.length){box.style.display='none';box.innerHTML='';return;}
+  let h='<h3>Отчёт за день '+rp.day+'</h3><table>';
+  for(const r of rp.rows){
+    h+='<tr><td class="'+(r.cls||'')+'">'+r.t+'</td>';
+    if(r.a!==null&&r.a!==undefined)h+='<td class="a '+(r.a>0?'pos':r.a<0?'neg':'')+'">'+(r.a>0?'+':'')+r.a+' ₽</td>';
+    h+='</tr>';
+  }
+  const delta=rp.to-rp.from;
+  h+='</table><p class="sum">Было '+rp.from+' ₽ → стало '+rp.to+' ₽ <span class="'+(delta>0?'pos':delta<0?'neg':'')+'">('+(delta>0?'+':'')+delta+' ₽)</span></p>';
+  box.innerHTML=h;box.style.display='block';
 }
 
 function renderPanel(){
@@ -195,10 +250,11 @@ function renderPanel(){
     const b=B[t];
     p.innerHTML='<h3>'+b.name+'</h3><p class="hint">'+b.desc+' · обслуживание '+b.upkeep+' ₽/день</p>';
     const btn=document.createElement('button');btn.className='bbtn';
-    btn.innerHTML='<svg><use href="#'+b.ic+'"/></svg><span>Снести<small>вернут '+Math.floor(b.cost/2)+' ₽</small></span>';
+    btn.innerHTML='<svg><use href="#'+b.ic+'"/></svg><span>Снести<small>вернёт '+Math.floor(b.cost/2)+' ₽</small></span>';
     btn.disabled=state.over;
-    btn.onclick=()=>{state.cells[sel]=null;state.money+=Math.floor(b.cost/2);
-      addLog('Здание снесено, возвращено '+Math.floor(b.cost/2)+' ₽');save();render();};
+    btn.onclick=()=>{state.cells[sel]=null;const back=Math.floor(b.cost/2);state.money+=back;
+      led('Снос: '+b.name,back);
+      addLog('Здание снесено, возвращено '+back+' ₽');save();render();};
     p.appendChild(btn);
     return;
   }
@@ -212,7 +268,10 @@ function renderPanel(){
   for(const k in B){const b=B[k];
     document.getElementById('build-'+k).onclick=()=>{
       state.money-=b.cost;state.cells[sel]=k;
+      led('Постройка: '+b.name,-b.cost);
       addLog('Построено: '+b.name+' ('+b.cost+' ₽)');
+      const def=consKW()-prodKW();
+      if(def>0)toast('⚡ Дефицит энергии: потребление '+consKW()+' кВт при мощности '+prodKW()+' кВт — без электростанции здания встанут.');
       save();render();};
   }
 }
@@ -226,52 +285,68 @@ document.getElementById('grid').addEventListener('click',e=>{
 function newDay(){
   if(state.over)return;
   state.oldPrice=state.price;
-  const log=[];
+  const ended=state.day;
   // добыча
-  let add=3*cnt('mine'),lost=0;
-  if(add){const free=cap()-state.ore;const got=Math.min(add,free);lost=add-got;
-    state.ore+=got;log.push('Шахты: +'+got+' руды'+(lost?' ('+lost+' не поместилось)':''));}
-  // энергия
-  let kW=2+4*cnt('power');
+  let add=3*cnt('mine');
+  if(add){const free=cap()-state.ore;const got=Math.min(add,free);const lost=add-got;
+    state.ore+=got;addLog('Шахты: +'+got+' руды'+(lost?' ('+lost+' не поместилось)':''));}
+  // энергия: приоритет Плавильня → Цех → Магазин
+  let kW=prodKW();
   // плавильни
-  let made=0,idle=0;
+  let made=0,ste=0,sor=0;
   for(let i=0;i<cnt('smelt');i++){
-    if(kW>0&&state.ore>=3){state.ore-=3;kW--;state.metal=Math.min(cap(),state.metal+2);made+=2;}
-    else idle++;
+    if(kW<1){ste++;}
+    else if(state.ore<3){sor++;}
+    else{state.ore-=3;kW--;state.metal=Math.min(cap(),state.metal+2);made+=2;}
   }
-  if(cnt('smelt'))log.push('Плавильни: +'+made+' металла'+(idle?', '+idle+' простояли':''));
+  if(cnt('smelt'))addLog('Плавильни: +'+made+' металла'+((ste||sor)?', простояли: '+(ste?ste+' без энергии':'')+(ste&&sor?', ':'')+(sor?sor+' без руды':''):''));
+  if(ste)led('⚡ Плавильня простояла: не хватило энергии ('+ste+' шт.)',null,'warn');
+  if(sor)led('⚡ Плавильня простояла: нет руды ('+sor+' шт.)',null,'warn');
   // цеха
-  made=0;idle=0;
+  let wmade=0,wte=0,wm=0;
   for(let i=0;i<cnt('work');i++){
-    if(kW>0&&state.metal>=1){state.metal--;kW--;state.parts=Math.min(cap(),state.parts+2);made+=2;}
-    else idle++;
+    if(kW<1){wte++;}
+    else if(state.metal<1){wm++;}
+    else{state.metal--;kW--;state.parts=Math.min(cap(),state.parts+2);wmade+=2;}
   }
-  if(cnt('work'))log.push('Цеха: +'+made+' деталей'+(idle?', '+idle+' простояли':''));
+  if(cnt('work'))addLog('Цеха: +'+wmade+' деталей'+((wte||wm)?', простояли: '+(wte?wte+' без энергии':'')+(wte&&wm?', ':'')+(wm?wm+' без металла':''):''));
+  if(wte)led('⚡ Цех простоял: не хватило энергии ('+wte+' шт.)',null,'warn');
+  if(wm)led('⚡ Цех простоял: нет металла ('+wm+' шт.)',null,'warn');
   // магазины
-  let sold=0;
+  let sold=0,shopIdleE=0;
   for(let i=0;i<cnt('shop');i++){
     const s=Math.min(4,state.parts);
-    if(kW>0&&s>0){state.parts-=s;kW--;sold+=s;}
+    if(kW<1){shopIdleE++;continue;}
+    if(s>0){state.parts-=s;kW--;sold+=s;}
   }
-  if(cnt('shop'))log.push('Магазины: продано '+sold+' деталей за '+(sold*state.price)+' ₽');
-  state.money+=sold*state.price;
+  const nshop=cnt('shop');
+  if(nshop){
+    if(sold>0){led('Магазины: продано '+sold+' дет. × '+state.price+' ₽',sold*state.price,'pos');state.money+=sold*state.price;}
+    else if(shopIdleE>=nshop)led('⚡ Магазины не работали: не хватило энергии',null,'warn');
+    else led('Продаж не было: детали закончились',null,'warn');
+    if(shopIdleE>0&&sold>0)led('⚡ '+shopIdleE+' магазин(ов) не работал(и): не хватило энергии',null,'warn');
+    addLog('Магазины: продано '+sold+' деталей за '+(sold*state.price)+' ₽');
+  }
   // случайное событие
   if(Math.random()<0.3){
     const ev=Math.floor(Math.random()*4);
-    if(ev===0){state.price=Math.min(160,state.price+20);log.push('Событие: спрос подскочил, цена детали выросла');}
-    if(ev===1){state.price=Math.max(60,state.price-20);log.push('Событие: рынок просел, цена детали упала');}
-    if(ev===2){state.money-=50;log.push('Событие: внеплановый ремонт, −50 ₽');}
+    if(ev===0){state.price=Math.min(160,state.price+20);addLog('Событие: спрос подскочил, цена детали выросла');}
+    if(ev===1){state.price=Math.max(60,state.price-20);addLog('Событие: рынок просел, цена детали упала');}
+    if(ev===2){state.money-=50;led('Событие: внеплановый ремонт',-50,'neg');addLog('Событие: внеплановый ремонт, −50 ₽','neg');}
     if(ev===3){const got=Math.min(15,cap()-state.ore);state.ore+=got;
-      if(got>0)log.push('Событие: найдена жила руды, +'+got+' руды');}
+      if(got>0)addLog('Событие: найдена жила руды, +'+got+' руды');}
   }
   // рынок
   state.oldPrice=state.price;
   state.price+=Math.round((Math.random()*2-1)*15);clampPrice();
-  if(state.price!==state.oldPrice)log.push('Цена детали: '+state.price+' ₽');
+  if(state.price!==state.oldPrice){led('Рынок: цена детали теперь '+state.price+' ₽',null);addLog('Цена детали: '+state.price+' ₽');}
   // обслуживание
-  let upkeep=0;state.cells.forEach(t=>{if(t)upkeep+=B[t].upkeep;});
-  state.money-=upkeep;
-  if(upkeep)log.push('Обслуживание: −'+upkeep+' ₽');
+  let upkeep=0,nb=0;state.cells.forEach(t=>{if(t){upkeep+=B[t].upkeep;nb++;}});
+  if(upkeep){state.money-=upkeep;led('Обслуживание зданий ('+nb+' шт.)',-upkeep,'neg');addLog('Обслуживание: −'+upkeep+' ₽','neg');}
+  // отчёт за день
+  state.report={day:ended,rows:state.ledger.slice(),from:state.dayMoney0,to:state.money};
+  state.ledger=[];
+  state.dayMoney0=state.money;
   // новый день
   state.day++;state.workUsed=false;sel=-1;
   save();render();
@@ -279,7 +354,6 @@ function newDay(){
   if(state.money<DEBT){state.over=true;save();render();
     showOverlay('Банкротство','Долг превысил 300 ₽. Придётся начать заново — и в этот раз стройте цех пораньше!');
     const b=document.getElementById('ov-btn');b.textContent='Начать заново';b.onclick=hardReset;return;}
-  if(state.money>=GOAL)addLog('Цель достигнута! На счету '+state.money+' ₽');
 }
 
 function showOverlay(title,text){
@@ -293,16 +367,21 @@ document.getElementById('btn-day').onclick=newDay;
 document.getElementById('btn-work').onclick=()=>{
   if(state.workUsed||state.over)return;
   state.money+=30;state.workUsed=true;
-  addLog('Подработка на стройке: +30 ₽');save();render();
+  led('Подработка на стройке',30,'pos');
+  addLog('Подработка на стройке: +30 ₽','pos');save();render();
 };
 document.getElementById('btn-sell-ore').onclick=()=>{
   if(state.ore<1)return;
-  const got=state.ore*4;state.money+=got;addLog('Экстренная продажа руды: +'+got+' ₽');
+  const n=state.ore,got=n*4;state.money+=got;
+  led('Экстренная продажа руды ('+n+' шт.)',got,'pos');
+  addLog('Экстренная продажа руды: +'+got+' ₽','pos');
   state.ore=0;save();render();
 };
 document.getElementById('btn-sell-metal').onclick=()=>{
   if(state.metal<1)return;
-  const got=state.metal*12;state.money+=got;addLog('Продажа металла: +'+got+' ₽');
+  const n=state.metal,got=n*12;state.money+=got;
+  led('Продажа металла ('+n+' шт.)',got,'pos');
+  addLog('Продажа металла: +'+got+' ₽','pos');
   state.metal=0;save();render();
 };
 document.getElementById('btn-reset').onclick=()=>{
@@ -315,7 +394,8 @@ function hardReset(){
   document.getElementById('btn-reset').textContent='Начать заново';
   document.getElementById('log').innerHTML='';
   document.getElementById('overlay').classList.add('hidden');
-  try{[KEY].concat(LEGACY_KEYS).forEach(k=>localStorage.removeItem(k));}catch(e){}
+  try{localStorage.removeItem(KEY);}catch(e){}
+  LEGACY.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
   save();render();
 }
 
